@@ -30,6 +30,39 @@ o.bind("SUPER + mouse:274", "Liftoff", hl.dsp.global("liftoff:toggle"))
 
 The first is `Super + D`, the second is `Super` and a middle click. Do the same again to close it. With it open, the mouse wheel moves sideways a column at a time.
 
+## Touch screen
+
+This fork adds touch screen gestures, for Omarchy on a tablet. Install it from the fork:
+
+```bash
+omarchy plugin add https://github.com/lessmost/omarchy-liftoff.git --enable
+~/.config/omarchy/plugins/itskaitou.liftoff/setup.sh on
+```
+
+Gestures are three or four fingers anywhere on the screen. One and two fingers always go to the app, and the bar and the dock at the edges are left alone.
+
+| Gesture | Does |
+|---|---|
+| Three fingers up | Open the overview, following the fingers; a tap in it closes it |
+| Three fingers down | The Omarchy menu |
+| Three fingers left / right | Previous / next workspace |
+| Four fingers down | Close the focused window |
+| Four fingers left / right | Previous / next window |
+| Four fingers up | Start or stop dictation with Superwhisper |
+
+While the overview is open, no gesture acts. Once a third finger lands within 150 ms of the first, the touch is a gesture, and the app's touches are cancelled when it fires.
+
+The bindings are in `native/touch.lua`. Any of them can be changed from your Hyprland config, after the plugin is loaded:
+
+```lua
+hl.plugin.liftoff.touch_bind("4:down", "hl.dsp.window.close()")   -- a Lua dispatcher, or "" to unbind
+hl.plugin.liftoff.touch_config({ multi_travel = 60, multi_window = 150 }) -- px to travel, ms for all fingers to land
+hl.plugin.liftoff.touch_enable(false)                              -- every touch goes to the apps
+hl.plugin.liftoff.touch_debug(true)                                -- log to /tmp/liftoff-touch.log
+```
+
+Names are `3:down`, `3:left`, `3:right`, `4:up`, `4:down`, `4:left` and `4:right`; three up is always the overview.
+
 ## Use
 
 | In the overview | |
