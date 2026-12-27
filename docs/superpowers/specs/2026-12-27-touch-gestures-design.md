@@ -4,6 +4,32 @@ Date: 2026-12-27
 Fork: https://github.com/lessmost/omarchy-liftoff (upstream: itskaitou/omarchy-liftoff, MIT)
 Target: Lenovo Legion Tab Gen 5 (TB323FU), Omarchy 4.6.3, Hyprland 0.57.2 (Lua config), aarch64
 
+## Revision 2026-12-27: no edge gestures (owner-approved, supersedes the edge parts below)
+
+Testing on the tablet showed edge zones fight Omarchy: a claimed bottom zone kept
+the autohidden dock from coming up, a top zone swallowed bar taps, and a
+multi-finger swipe starting near an edge was taken as an edge swipe or a
+multi-finger swipe depending on where the first finger landed. Since a claimed
+touch cannot be given back (no replay on 0.57), edge recognition is removed. Only
+three- and four-finger swipes, anywhere on the screen, are gestures. One and two
+fingers always go to the app untouched, and so do the bar and the dock.
+
+Owner's priorities: overview, close window, switch workspace, switch window.
+
+| Gesture | Action |
+|---|---|
+| Three fingers up | Open the overview, following the fingers (not rebindable) |
+| Three fingers down, overview open | Close the overview |
+| Four fingers down | Close the focused window |
+| Three fingers left / right | Previous / next workspace |
+| Four fingers left / right | Previous / next window |
+| Three fingers down | Omarchy menu |
+
+While the overview is open only three fingers down acts. A finger count is fixed
+when the third finger lands within 150 ms of the first; the app gets a touch
+cancel when a gesture fires or the overview starts following. The overview
+follows the fingers after about 20 px of mostly-upward travel.
+
 ## Intent
 
 The owner uses Omarchy on a tablet, mostly by touch, often with no keyboard. Today

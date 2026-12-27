@@ -220,3 +220,12 @@ git commit -m "bar guard: put the Omarchy bar back after a stray drag"
 - **Cancel:** `SeatManager::sendTouchCancel()` exists for `CANCEL_APP`.
 - **Actions** (Lua, Hyprland 0.57.2, as Omarchy's own bindings use them): previous / next workspace `hl.dsp.focus({ workspace = "e-1" })` / `hl.dsp.focus({ workspace = "e+1" })`; window cycle `hl.dsp.window.cycle_next({ next = false })` / `hl.dsp.window.cycle_next()`; close `hl.dsp.window.close()`; menu `hl.dsp.exec_cmd("omarchy-menu toggle root")`; overview toggle `hl.dsp.global("liftoff:toggle")`. Lua code can be run from the plugin with the config manager's `eval(code)`.
 - Touch device name as Hyprland reports it: `nvtcapacitivetouchscreen` (the pen is a separate tablet device and never reaches these events).
+
+## Revision (2026-12-27, after the first manual check)
+
+The spec's "Revision 2026-12-27" replaces edge gestures with center-only
+multi-finger gestures. Task 4 continues with: the recognizer loses edge zones,
+HOLD/RELEASE and replay; gestures become `3:up` (overview stream), `3:down`,
+`3:left`, `3:right`, `4:down`, `4:left`, `4:right`; `touch_config` keeps
+`multi_travel` and `multi_window`. Defaults: `3:down` menu, `4:down` close,
+`3:left`/`3:right` workspace `e-1`/`e+1`, `4:left`/`4:right` window cycle.
