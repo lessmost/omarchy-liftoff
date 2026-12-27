@@ -22,3 +22,8 @@ add_test(NAME swipe COMMAND swipe-test)
 add_library(probe SHARED EXCLUDE_FROM_ALL tests/probe.cpp)
 set_target_properties(probe PROPERTIES PREFIX "")
 target_include_directories(probe SYSTEM PRIVATE ${deps_INCLUDE_DIRS})
+
+# Only for finding out how touch events arrive on a device; never installed.
+add_library(touchprobe SHARED EXCLUDE_FROM_ALL tests/touchprobe.cpp)
+set_target_properties(touchprobe PROPERTIES PREFIX "")
+target_include_directories(touchprobe SYSTEM PRIVATE ${deps_INCLUDE_DIRS})
