@@ -177,6 +177,26 @@ int main() {
         OK(t.down(2147483647, 476, 700, 3).kind == D::PASS);
         OK(t.up(2147483647, 4).kind == D::PASS);
     }
+    { // maps_transform_0: pos is normalized in the picture as shown, corners map to corners of 952x1520
+        OK((toLogical(0, 0, 0, 952, 1520) == std::pair<double, double>{0, 0}));
+        OK((toLogical(1, 0, 0, 952, 1520) == std::pair<double, double>{952, 0}));
+        OK((toLogical(0, 1, 0, 952, 1520) == std::pair<double, double>{0, 1520}));
+        OK((toLogical(1, 1, 0, 952, 1520) == std::pair<double, double>{952, 1520}));
+        OK((toLogical(0.5, 0.25, 0, 952, 1520) == std::pair<double, double>{476, 380}));
+    }
+    { // maps_transform_1: Hyprland already rotated pos, so the same formula on 1520x952
+        OK((toLogical(0, 0, 1, 1520, 952) == std::pair<double, double>{0, 0}));
+        OK((toLogical(1, 0, 1, 1520, 952) == std::pair<double, double>{1520, 0}));
+        OK((toLogical(0, 1, 1, 1520, 952) == std::pair<double, double>{0, 952}));
+        OK((toLogical(1, 1, 1, 1520, 952) == std::pair<double, double>{1520, 952}));
+    }
+    { // maps_transform_2_3: by symmetry, no rotation math for any transform
+        OK((toLogical(0.25, 0.75, 2, 952, 1520) == std::pair<double, double>{238, 1140}));
+        OK((toLogical(0.25, 0.75, 3, 1520, 952) == std::pair<double, double>{380, 714}));
+    }
+    { // out-of-range input is clamped to the picture
+        OK((toLogical(-0.1, 1.2, 0, 952, 1520) == std::pair<double, double>{0, 1520}));
+    }
     std::printf("%d checks, %d failed", n, bad);
     std::puts("");
     return bad != 0;

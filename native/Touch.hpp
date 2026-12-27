@@ -6,6 +6,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <algorithm>
 
 #include "Swipe.hpp"
 
@@ -41,6 +43,14 @@ inline std::optional<eGesture> gestureFromName(std::string_view name) {
     if (name == "4:down")
         return eGesture::FOUR_DOWN;
     return std::nullopt;
+}
+
+// A touch position as Hyprland 0.57 delivers it (0-1, already in the picture as
+// shown, whatever the monitor transform: see the probe results in the plan) to
+// logical pixels of that picture. The transform is taken so a Hyprland that stops
+// rotating for us has one place to change.
+inline std::pair<double, double> toLogical(double nx, double ny, int /*transform*/, double logicalW, double logicalH) {
+    return {std::clamp(nx, 0.0, 1.0) * logicalW, std::clamp(ny, 0.0, 1.0) * logicalH};
 }
 
 struct STouchConfig {
