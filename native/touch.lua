@@ -1,8 +1,9 @@
 -- Touch screen gestures, read by liftoff.lua when the plugin is loaded at a
 -- config reload, and by load.sh right after it loads the plugin at login (the
 -- config is read before that, when the plugin's functions are not there yet).
--- Touch screen: three or four fingers anywhere. Three up is the overview,
--- following the fingers; while it is open only three down (closing it) acts.
+-- Three or four fingers anywhere. Three up is the overview, following the
+-- fingers; while it is open no gesture acts. Your own bindings go in
+-- ~/.config/hypr/liftoff-touch.lua, read after these, and survive setup.sh on.
 if hl.plugin.liftoff.touch_bind then
   local t = hl.plugin.liftoff
   t.touch_config({ multi_travel = 60, multi_window = 150 })
@@ -13,4 +14,11 @@ if hl.plugin.liftoff.touch_bind then
   t.touch_bind("4:left", "hl.dsp.window.cycle_next({ next = false })")
   t.touch_bind("4:right", "hl.dsp.window.cycle_next()")
   t.touch_bind("4:up", 'hl.dsp.exec_cmd("superwhisper record")')
+end
+
+local mine = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr/liftoff-touch.lua"
+local f = io.open(mine, "r")
+if f then
+  f:close()
+  dofile(mine)
 end

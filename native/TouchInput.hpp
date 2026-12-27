@@ -68,8 +68,8 @@ namespace TouchInput { namespace {
         if (action == OVERVIEW)
             action = "hl.dsp.global(\"liftoff:toggle\")";
         g_pEventLoopManager->doLater([action] {
-            // Not dynamic_cast: the plugin's symbols are hidden, so its type info for
-            // Hyprland's classes is not Hyprland's, and the cast would give null.
+            // Checked by type() rather than dynamic_cast, so it never depends on
+            // RTTI matching across the plugin boundary.
             auto& mgr = Config::mgr();
             if (!mgr || mgr->type() != Config::CONFIG_LUA) {
                 if (state().debug)
@@ -152,8 +152,8 @@ namespace TouchInput { namespace {
     inline int luaEnable(lua_State* L) {
         auto& s   = state();
         s.enabled = lua_toboolean(L, 1);
-        (void)s.touch.cancel();
-        s.app.reset();
+        if (const auto d = s.touch.cancel(); d.overviewMessage && s.send)
+            s.send(std::string{*d.overviewMessage}); // an overview swipe in progress ends cancelled
         return 0;
     }
 
@@ -174,8 +174,10 @@ namespace TouchInput { namespace {
         s.down  = t.down.listen([](const ITouch::SDownEvent& e, Event::SCallbackInfo& info) {
             try {
                 auto& s = state();
-                if (!s.enabled)
+                if (!s.enabled) {
+                    info.cancelled = s.app.drop(STouchDecision::PASS, e.touchID, true, false);
                     return;
+                }
                 refresh();
                 const auto [x, y] = logical(e.pos);
                 info.cancelled    = act(s.touch.down(e.touchID, x, y, e.timeMs), e.touchID, true, false);
@@ -184,8 +186,10 @@ namespace TouchInput { namespace {
         s.motion = t.motion.listen([](const ITouch::SMotionEvent& e, Event::SCallbackInfo& info) {
             try {
                 auto& s = state();
-                if (!s.enabled)
+                if (!s.enabled) {
+                    info.cancelled = s.app.drop(STouchDecision::PASS, e.touchID, false, false);
                     return;
+                }
                 const auto [x, y] = logical(e.pos);
                 info.cancelled    = act(s.touch.motion(e.touchID, x, y, e.timeMs), e.touchID, false, false);
             } catch (...) {}
@@ -193,8 +197,10 @@ namespace TouchInput { namespace {
         s.up = t.up.listen([](const ITouch::SUpEvent& e, Event::SCallbackInfo& info) {
             try {
                 auto& s = state();
-                if (!s.enabled)
+                if (!s.enabled) {
+                    info.cancelled = s.app.drop(STouchDecision::PASS, e.touchID, false, true);
                     return;
+                }
                 info.cancelled = act(s.touch.up(e.touchID, e.timeMs), e.touchID, false, true);
             } catch (...) {}
         });

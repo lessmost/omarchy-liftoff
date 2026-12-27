@@ -228,4 +228,6 @@ multi-finger gestures. Task 4 continues with: the recognizer loses edge zones,
 HOLD/RELEASE and replay; gestures become `3:up` (overview stream), `3:down`,
 `3:left`, `3:right`, `4:down`, `4:left`, `4:right`; `touch_config` keeps
 `multi_travel` and `multi_window`. Defaults: `3:down` menu, `4:down` close,
-`3:left`/`3:right` workspace `e-1`/`e+1`, `4:left`/`4:right` window cycle.
+`3:left`/`3:right` workspace `e-1`/`e+1`, `4:left`/`4:right` window cycle. `4:up`
+runs `superwhisper record`. With the overview open nothing fires. Task 5 (bar
+guard) was skipped by the owner.

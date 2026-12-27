@@ -153,14 +153,15 @@ class CTouch {
                 g = eGesture::THREE_DOWN;
             else if (!up)
                 g = left ? eGesture::THREE_LEFT : eGesture::THREE_RIGHT;
-        } else
+        } else if (count == 4)
             g = down ? eGesture::FOUR_DOWN : up ? eGesture::FOUR_UP : left ? eGesture::FOUR_LEFT : eGesture::FOUR_RIGHT;
+        // five fingers or more is a palm, not a gesture
         if (m_overview) // the overview takes its own taps and swipes
             g.reset();
-        if (g) {
-            d.kind  = STouchDecision::CANCEL_APP;
-            d.fired = g;
-        }
+        // Whatever it was, the app's first fingers are cancelled: lifted where they
+        // landed, they would be a tap (in the overview, a click on a window).
+        d.kind  = STouchDecision::CANCEL_APP;
+        d.fired = g;
         return d;
     }
 
@@ -248,13 +249,21 @@ class CTouch {
 };
 
 // Which touch events Hyprland should drop, given the recognizer's decisions.
-// Every finger Hyprland saw land gets its lift through, even after the app's
-// touches were cancelled: Hyprland keeps its own count of fingers down, and one
-// that never lifts sends every later touch to the old window. The app gets one
-// cancel per gesture.
+// Hyprland keeps its own count of fingers down, so it must see every finger
+// whole or not at all: one it saw land gets its lift through even after the app's
+// touches were cancelled, and one whose landing was dropped has its moves and lift
+// dropped too, whatever the recognizer says by then. The app gets one cancel per
+// gesture.
 class CAppTouches {
   public:
     bool drop(STouchDecision::eKind kind, int32_t id, bool isDown, bool isUp) {
+        if (isDown)
+            m_dropped.erase(id); // a new touch with this id
+        else if (m_dropped.contains(id)) {
+            if (isUp)
+                m_dropped.erase(id);
+            return true;
+        }
         if (kind == STouchDecision::CANCEL_APP && !m_cancelled && !m_live.empty())
             m_cancel = m_cancelled = true;
         bool drop = kind != STouchDecision::PASS;
@@ -262,6 +271,8 @@ class CAppTouches {
             drop = false;
         if (!drop && isDown)
             m_live.insert(id);
+        if (drop && isDown)
+            m_dropped.insert(id);
         if (!drop && isUp) {
             m_live.erase(id);
             if (m_live.empty())
@@ -275,11 +286,13 @@ class CAppTouches {
     }
     void reset() {
         m_live.clear();
+        m_dropped.clear();
         m_cancel = m_cancelled = false;
     }
 
   private:
     std::set<int32_t> m_live;               // fingers Hyprland got a down for and no up yet
+    std::set<int32_t> m_dropped;            // fingers whose down Hyprland never got
     bool              m_cancel    = false;  // a cancel is due
     bool              m_cancelled = false;  // this gesture's cancel was sent
 };

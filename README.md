@@ -52,7 +52,7 @@ Gestures are three or four fingers anywhere on the screen. One and two fingers a
 
 While the overview is open, no gesture acts. Once a third finger lands within 150 ms of the first, the touch is a gesture, and the app's touches are cancelled when it fires.
 
-The bindings are in `native/touch.lua`. Any of them can be changed from your Hyprland config, after the plugin is loaded:
+The defaults are in `native/touch.lua`. Put your own in `~/.config/hypr/liftoff-touch.lua`: it is read after the defaults, at login and at every reload, and `setup.sh on` leaves it alone.
 
 ```lua
 hl.plugin.liftoff.touch_bind("4:down", "hl.dsp.window.close()")   -- a Lua dispatcher, or "" to unbind
@@ -61,7 +61,7 @@ hl.plugin.liftoff.touch_enable(false)                              -- every touc
 hl.plugin.liftoff.touch_debug(true)                                -- log to /tmp/liftoff-touch.log
 ```
 
-Names are `3:down`, `3:left`, `3:right`, `4:up`, `4:down`, `4:left` and `4:right`; three up is always the overview.
+Five fingers or more do nothing. Names are `3:down`, `3:left`, `3:right`, `4:up`, `4:down`, `4:left` and `4:right`; three up is always the overview.
 
 ## Use
 

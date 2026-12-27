@@ -4,7 +4,7 @@ Date: 2026-12-27
 Fork: https://github.com/lessmost/omarchy-liftoff (upstream: itskaitou/omarchy-liftoff, MIT)
 Target: Lenovo Legion Tab Gen 5 (TB323FU), Omarchy 4.6.3, Hyprland 0.57.2 (Lua config), aarch64
 
-## Revision 2026-12-27: no edge gestures (owner-approved, supersedes the edge parts below)
+## Revision 2026-12-27: no edge gestures, no bar guard (owner-approved, supersedes the edge and bar-guard parts below)
 
 Testing on the tablet showed edge zones fight Omarchy: a claimed bottom zone kept
 the autohidden dock from coming up, a top zone swallowed bar taps, and a
@@ -19,16 +19,20 @@ Owner's priorities: overview, close window, switch workspace, switch window.
 | Gesture | Action |
 |---|---|
 | Three fingers up | Open the overview, following the fingers (not rebindable) |
-| Three fingers down, overview open | Close the overview |
 | Four fingers down | Close the focused window |
 | Three fingers left / right | Previous / next workspace |
 | Four fingers left / right | Previous / next window |
 | Three fingers down | Omarchy menu |
+| Four fingers up | Start or stop dictation (`superwhisper record`) |
 
-While the overview is open only three fingers down acts. A finger count is fixed
+While the overview is open no gesture acts; a tap there closes it. Five fingers or more do nothing. A finger count is fixed
 when the third finger lands within 150 ms of the first; the app gets a touch
 cancel when a gesture fires or the overview starts following. The overview
-follows the fingers after about 20 px of mostly-upward travel.
+follows the fingers after about 20 px of mostly-upward travel, once 50 ms have
+passed for a fourth finger to land.
+
+The bar guard was dropped by the owner: it could only revert a drag after the
+fact. Taps on the bar and the dock are no longer touched by the plugin at all.
 
 ## Intent
 

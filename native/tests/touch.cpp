@@ -147,8 +147,18 @@ int main() {
         lift(t, 3, 7000);
         OK(!swipe(t, 4, 0, 70, 8000).fired);
         lift(t, 4, 9000);
-        auto c = swipe(t, 3, 0, 70, 10000); // a tap closes the overview; three down does nothing
-        OK(!c.fired && c.kind == D::CLAIM);
+        // a tap closes the overview; three down does nothing, and the overview
+        // must not take the first fingers as a tap either
+        bool cancelled = false, any = false;
+        for (int i = 0; i < 3; ++i)
+            t.down(i, 300 + 100 * i, 700, 10000 + i);
+        for (int step = 1; step <= 4; ++step)
+            for (int i = 0; i < 3; ++i) {
+                auto c = t.motion(i, 300 + 100 * i, 700 + 70 * step / 4, 10100 + step * 10 + i);
+                cancelled = cancelled || c.kind == D::CANCEL_APP;
+                any       = any || c.fired.has_value();
+            }
+        OK(cancelled && !any);
         lift(t, 3, 11000);
         t.setOverviewOpen(false);
         OK(fired(swipe(t, 3, -70, 0, 12000), eGesture::THREE_LEFT));
@@ -234,6 +244,23 @@ int main() {
         OK(a.cancelNeeded());
         a.reset();
         OK(!a.drop(D::PASS, 7, true, false));
+    }
+    { // five_fingers_do_nothing: a palm sliding must not close a window
+        auto t = make();
+        auto d = swipe(t, 5, 0, 70);
+        OK(!d.fired && !d.overviewMessage);
+        lift(t, 5);
+        d = swipe(t, 5, 70, 0, 6000);
+        OK(!d.fired);
+        lift(t, 5, 7000);
+    }
+    { // routing_a_dropped_down_keeps_its_motion_and_lift_from_hyprland
+        CAppTouches a;
+        OK(a.drop(D::CLAIM, 4, true, false));   // a finger landing late in a gesture
+        OK(a.drop(D::PASS, 4, false, false));   // the recognizer has forgotten it: still dropped
+        OK(a.drop(D::PASS, 4, false, true));    // and its lift
+        OK(!a.drop(D::PASS, 4, true, false));   // the id lands again: a new touch for the app
+        OK(!a.drop(D::PASS, 4, false, true));
     }
     { // gesture_names_parse
         OK(gestureFromName("3:down") == eGesture::THREE_DOWN);
