@@ -30,6 +30,7 @@ extern "C" {
 
 #include "Hotkey.hpp"
 #include "Swipe.hpp"
+#include "TouchInput.hpp"
 
 static HANDLE              g_handle = nullptr;
 static CSwipe              g_swipe;
@@ -226,6 +227,9 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         !HyprlandAPI::addLuaFunction(handle, "liftoff", "no_focus", luaNoFocus) || !HyprlandAPI::addLuaFunction(handle, "liftoff", "place", luaPlace))
         throw std::runtime_error("[liftoff] could not register its Lua functions");
 
+    if (!TouchInput::init(handle, [] { return g_swipe.isOpen(now()); }, [](std::string&& m) { send(std::move(m)); }))
+        throw std::runtime_error("[liftoff] could not register its touch Lua functions");
+
     auto& swipe = Event::bus()->m_events.gesture.swipe;
 
     g_onBegin = swipe.begin.listen([](const IPointer::SSwipeBeginEvent& e, Event::SCallbackInfo& info) {
@@ -300,6 +304,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
     g_onEnd.reset();
     g_onKey.reset();
     g_onButton.reset();
+    TouchInput::exit();
     // Its code goes away with this library, so it cannot stay registered.
     unbind();
 }

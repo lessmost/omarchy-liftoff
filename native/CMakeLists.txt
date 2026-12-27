@@ -5,11 +5,14 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
+add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wimplicit-fallthrough)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(deps REQUIRED IMPORTED_TARGET hyprland libdrm libinput libudev pangocairo pixman-1 wayland-server xkbcommon lua)
 add_library(liftoff SHARED main.cpp)
+# No hidden visibility: Hyprland's managers are inline variables in its headers
+# (g_pEventLoopManager and the rest), and hiding them gives the plugin null copies
+# of its own. Our code keeps to itself through anonymous namespaces instead.
 set_target_properties(liftoff PROPERTIES PREFIX "")
 # Only the headers: every symbol comes from the running Hyprland.
 target_include_directories(liftoff SYSTEM PRIVATE ${deps_INCLUDE_DIRS})

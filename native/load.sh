@@ -48,4 +48,5 @@ if ! loaded; then
   if [[ ${1:-} == swipe ]]; then plain; exit; fi # after a config reload: only the swipe
   load || { build && load; } || { plain; exit 1; }
 fi
+hyprctl eval "dofile('$PWD/native/touch.lua')" >/dev/null # the config was read before the plugin was in
 [[ $(hyprctl eval 'assert(hl.plugin.liftoff.bind(3))') == ok ]]

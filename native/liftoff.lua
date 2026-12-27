@@ -10,6 +10,8 @@ hl.layer_rule({ match = { namespace = "^liftoff$" }, no_anim = true, animation =
 local load = '"${XDG_DATA_HOME:-$HOME/.local/share}/liftoff/load.sh"'
 if hl.plugin and hl.plugin.liftoff then
   hl.plugin.liftoff.bind(3)
+  -- Touch screen gestures; at login load.sh reads them once the plugin is in.
+  dofile((os.getenv("XDG_DATA_HOME") or (os.getenv("HOME") .. "/.local/share")) .. "/liftoff/native/touch.lua")
 else
   hl.exec_cmd(load .. " swipe")
 end
