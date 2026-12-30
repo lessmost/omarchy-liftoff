@@ -86,7 +86,20 @@ class CTouch {
         m_overview = open;
     }
 
+    // While the session is locked no gesture acts: every touch goes to the lock
+    // screen, and whatever was under way is forgotten (an overview stream ends,
+    // cancelled, once). After unlocking, touches from before are not ours.
+    STouchDecision setLocked(bool locked) {
+        STouchDecision d;
+        if (locked && !m_locked)
+            d = cancel();
+        m_locked = locked;
+        return d;
+    }
+
     STouchDecision down(int32_t id, double x, double y, uint32_t timeMs) {
+        if (m_locked)
+            return {};
         if (m_fingers.empty())
             reset(timeMs);
         if (m_mode == MODE_MULTI) {
@@ -111,6 +124,8 @@ class CTouch {
     }
 
     STouchDecision motion(int32_t id, double x, double y, uint32_t timeMs) {
+        if (m_locked)
+            return {};
         auto it = m_fingers.find(id);
         if (it == m_fingers.end())
             return m_mode == MODE_MULTI ? claim() : STouchDecision{};
@@ -166,6 +181,8 @@ class CTouch {
     }
 
     STouchDecision up(int32_t id, uint32_t timeMs) {
+        if (m_locked)
+            return {};
         const bool known = m_fingers.erase(id) > 0;
         if (m_mode != MODE_MULTI) {
             if (m_fingers.empty())
@@ -204,6 +221,7 @@ class CTouch {
     STouchConfig               m_cfg;
     double                     m_w = 0, m_h = 0;
     bool                       m_overview = false;
+    bool                       m_locked   = false;
     std::map<int32_t, SFinger> m_fingers;
     eMode                      m_mode      = MODE_IDLE;
     size_t                     m_peak      = 0; // most fingers down at once in this gesture

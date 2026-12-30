@@ -50,7 +50,7 @@ Gestures are three or four fingers anywhere on the screen. One and two fingers a
 | Four fingers left / right | Previous / next window |
 | Four fingers up | Start or stop dictation with Superwhisper |
 
-While the overview is open, no gesture acts. Once a third finger lands within 150 ms of the first, the touch is a gesture, and the app's touches are cancelled when it fires.
+While the overview is open, no gesture acts, and while the session is locked (ext-session-lock) none of liftoff acts at all: touches, trackpad swipes, and the overview's key and button handling all go to the lock screen, and a swipe under way when the lock comes up ends cancelled. Once a third finger lands within 150 ms of the first, the touch is a gesture, and the app's touches are cancelled when it fires.
 
 The defaults are in `native/touch.lua`. Put your own in `~/.config/hypr/liftoff-touch.lua`: it is read after the defaults, at login and at every reload, and `setup.sh on` leaves it alone.
 

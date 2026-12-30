@@ -24,6 +24,7 @@ extern "C" {
 #include <hyprland/src/devices/ITouch.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/managers/SeatManager.hpp>
+#include <hyprland/src/managers/SessionLockManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
@@ -61,6 +62,18 @@ namespace TouchInput { namespace {
         }
     }
 
+    // ext-session-lock is up: no liftoff gesture may act on what is behind it.
+    inline bool sessionLocked() {
+        return g_pSessionLockManager && g_pSessionLockManager->isSessionLocked();
+    }
+
+    // Follow the lock before every touch event; locking ends a running overview swipe.
+    inline void syncLock() {
+        auto& s = state();
+        if (const auto d = s.touch.setLocked(sessionLocked()); d.overviewMessage && s.send)
+            s.send(std::string{*d.overviewMessage});
+    }
+
     // Run a Lua dispatcher expression as the user's config would, once this event is done.
     inline void run(std::string action) {
         if (action.empty() || !g_pEventLoopManager)
@@ -68,6 +81,12 @@ namespace TouchInput { namespace {
         if (action == OVERVIEW)
             action = "hl.dsp.global(\"liftoff:toggle\")";
         g_pEventLoopManager->doLater([action] {
+            // A gesture that fired just before the lock came up does not run behind it.
+            if (sessionLocked()) {
+                if (state().debug)
+                    log("run %s -> skipped, session locked", action.c_str());
+                return;
+            }
             // Checked by type() rather than dynamic_cast, so it never depends on
             // RTTI matching across the plugin boundary.
             auto& mgr = Config::mgr();
@@ -178,6 +197,7 @@ namespace TouchInput { namespace {
                     info.cancelled = s.app.drop(STouchDecision::PASS, e.touchID, true, false);
                     return;
                 }
+                syncLock();
                 refresh();
                 const auto [x, y] = logical(e.pos);
                 info.cancelled    = act(s.touch.down(e.touchID, x, y, e.timeMs), e.touchID, true, false);
@@ -190,6 +210,7 @@ namespace TouchInput { namespace {
                     info.cancelled = s.app.drop(STouchDecision::PASS, e.touchID, false, false);
                     return;
                 }
+                syncLock();
                 const auto [x, y] = logical(e.pos);
                 info.cancelled    = act(s.touch.motion(e.touchID, x, y, e.timeMs), e.touchID, false, false);
             } catch (...) {}
@@ -201,6 +222,7 @@ namespace TouchInput { namespace {
                     info.cancelled = s.app.drop(STouchDecision::PASS, e.touchID, false, true);
                     return;
                 }
+                syncLock();
                 info.cancelled = act(s.touch.up(e.touchID, e.timeMs), e.touchID, false, true);
             } catch (...) {}
         });

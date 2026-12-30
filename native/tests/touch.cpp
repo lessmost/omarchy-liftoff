@@ -1,5 +1,6 @@
 #include "../Touch.hpp"
 #include <cstdio>
+#include <tuple>
 
 static int bad = 0, n = 0;
 #define OK(x) do { ++n; if (!(x)) { ++bad; std::printf("FAIL %s:%d %s", __FILE__, __LINE__, #x); std::puts(""); } } while (0)
@@ -261,6 +262,53 @@ int main() {
         OK(a.drop(D::PASS, 4, false, true));    // and its lift
         OK(!a.drop(D::PASS, 4, true, false));   // the id lands again: a new touch for the app
         OK(!a.drop(D::PASS, 4, false, true));
+    }
+    { // locked_nothing_fires: with the session locked every touch goes to the lock screen
+        auto t = make();
+        OK(!t.setLocked(true).overviewMessage);
+        for (auto [f, dx, dy] : {std::tuple{3, 0, 70}, {3, 0, -70}, {3, -70, 0}, {4, 0, 70}, {4, 0, -70}, {4, 70, 0}}) {
+            D last;
+            for (int i = 0; i < f; ++i)
+                OK(t.down(i, 300 + 100 * i, 700, 1000 + i).kind == D::PASS);
+            for (int step = 1; step <= 4; ++step)
+                for (int i = 0; i < f; ++i) {
+                    last = t.motion(i, 300 + 100 * i + dx * step / 4, 700 + dy * step / 4, 1200 + step * 10 + i);
+                    OK(last.kind == D::PASS && !last.fired && !last.overviewMessage);
+                }
+            for (int i = 0; i < f; ++i)
+                OK(t.up(i, 2000 + i).kind == D::PASS);
+        }
+    }
+    { // locking_mid_stream_ends_the_overview_once
+        auto t = make();
+        for (int i = 0; i < 3; ++i)
+            t.down(i, 300 + 100 * i, 700, 1 + i);
+        OK(t.motion(0, 300, 640, 70).overviewMessage == "begin");
+        auto l = t.setLocked(true);
+        OK(l.overviewMessage == "end,1,0" && !l.fired);
+        OK(!t.setLocked(true).overviewMessage); // already locked: nothing more
+        auto m = t.motion(1, 400, 600, 80);
+        OK(m.kind == D::PASS && !m.overviewMessage);
+        OK(t.up(0, 90).kind == D::PASS && !t.up(1, 91).overviewMessage && t.up(2, 92).kind == D::PASS);
+    }
+    { // locking_mid_gesture_forgets_it_and_unlocking_starts_clean
+        auto t = make();
+        for (int i = 0; i < 3; ++i)
+            t.down(i, 300 + 100 * i, 700, 1000 + i); // claimed, nothing decided yet
+        t.setLocked(true);
+        auto d = t.motion(0, 300, 800, 1100);
+        OK(d.kind == D::PASS && !d.fired);
+        t.setLocked(false);
+        OK(t.up(0, 1200).kind == D::PASS); // fingers from before are not ours any more
+        lift(t, 3, 1300);
+        OK(fired(swipe(t, 3, 0, 70, 5000), eGesture::THREE_DOWN));
+        lift(t, 3, 6000);
+    }
+    { // routing_keeps_a_claimed_finger_whole_across_the_lock
+        CAppTouches a;
+        OK(a.drop(D::CLAIM, 2, true, false));  // the third finger was ours before the lock
+        OK(a.drop(D::PASS, 2, false, false));  // locked: the recognizer passes, Hyprland still never saw it land
+        OK(a.drop(D::PASS, 2, false, true));
     }
     { // gesture_names_parse
         OK(gestureFromName("3:down") == eGesture::THREE_DOWN);

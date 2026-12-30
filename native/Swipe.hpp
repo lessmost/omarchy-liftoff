@@ -41,9 +41,25 @@ class CSwipe {
         return now < m_leaseUntil;
     }
 
+    // While the session is locked no swipe is ours: the lock screen gets them.
+    // Locking during an overview swipe ends it, cancelled, once.
+    SResult setLocked(bool locked) {
+        SResult r;
+        if (locked && !m_locked && m_claimed && m_axis == AXIS_VERTICAL)
+            r.message = finished(true, 0);
+        if (locked)
+            m_claimed = false;
+        m_locked = locked;
+        return r;
+    }
+
+    bool locked() const {
+        return m_locked;
+    }
+
     // raw events
     SResult begin(uint32_t fingers, uint64_t now) {
-        m_claimed = m_fingers != 0 && fingers == m_fingers && isOpen(now);
+        m_claimed = !m_locked && m_fingers != 0 && fingers == m_fingers && isOpen(now);
         m_axis    = AXIS_NONE;
         m_x = m_y = 0;
         return {.claim = m_claimed};
@@ -105,6 +121,7 @@ class CSwipe {
     uint32_t m_fingers    = 0;
     uint64_t m_leaseUntil = 0;
     bool     m_claimed    = false;
+    bool     m_locked     = false;
     eAxis    m_axis       = AXIS_NONE;
     double   m_x = 0, m_y = 0;
 };

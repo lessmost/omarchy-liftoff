@@ -65,23 +65,35 @@ class CLiftoffGesture : public ITrackpadGesture {
 
     void begin(const STrackpadGestureBegin& e) override {
         ITrackpadGesture::begin(e);
+        m_live = !TouchInput::sessionLocked(); // nothing opens behind the lock screen
+        if (!m_live)
+            return;
         send(CSwipe::started());
         m_first = true;
     }
 
     void update(const STrackpadGestureUpdate& e) override {
-        if (!e.swipe)
+        if (!m_live || !e.swipe)
             return;
+        if (TouchInput::sessionLocked()) { // locked mid-swipe: end it, once
+            send(CSwipe::finished(true, 0));
+            m_live = false;
+            return;
+        }
         send(CSwipe::moved((m_first ? g_swipe.travelled() : e.swipe->delta.y) * e.scale, e.swipe->timeMs));
         m_first = false;
     }
 
     void end(const STrackpadGestureEnd& e) override {
+        if (!m_live)
+            return;
+        m_live = false;
         send(CSwipe::finished(!e.swipe || e.swipe->cancelled, e.swipe ? e.swipe->timeMs : 0));
     }
 
   private:
     bool m_first = false;
+    bool m_live  = false; // began while unlocked and not yet ended
 };
 
 // What this key does here, with the modifiers that are down; null for nothing.
@@ -232,11 +244,19 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     auto& swipe = Event::bus()->m_events.gesture.swipe;
 
+    // Nothing of ours acts behind the lock screen; locking ends an overview swipe.
+    static auto syncSwipeLock = [] {
+        if (auto r = g_swipe.setLocked(TouchInput::sessionLocked()); r.message)
+            send(std::move(*r.message));
+    };
+
     g_onBegin = swipe.begin.listen([](const IPointer::SSwipeBeginEvent& e, Event::SCallbackInfo& info) {
+        syncSwipeLock();
         if (g_swipe.begin(e.fingers, now()).claim)
             info.cancelled = true;
     });
     g_onUpdate = swipe.update.listen([](const IPointer::SSwipeUpdateEvent& e, Event::SCallbackInfo& info) {
+        syncSwipeLock();
         auto r = g_swipe.update(e.delta.x, e.delta.y, e.timeMs);
         if (r.claim)
             info.cancelled = true;
@@ -244,6 +264,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             send(std::move(*r.message));
     });
     g_onEnd = swipe.end.listen([](const IPointer::SSwipeEndEvent& e, Event::SCallbackInfo& info) {
+        syncSwipeLock();
         auto r = g_swipe.end(e.cancelled, e.timeMs);
         if (r.claim)
             info.cancelled = true;
@@ -259,7 +280,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
                 return;
             g_heldKey.reset();
             info.cancelled = true;
-        } else if (e.state == WL_KEYBOARD_KEY_STATE_PRESSED && g_swipe.isOpen(now())) {
+        } else if (e.state == WL_KEYBOARD_KEY_STATE_PRESSED && g_swipe.isOpen(now()) && !TouchInput::sessionLocked()) {
             const int slot = movesWindow(e.keycode);
             if (!slot && !closesWindow(e.keycode))
                 return;
@@ -286,7 +307,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             g_heldButtons &= ~bit;
         } else {
             const auto mods = g_pInputManager->getModsFromAllKBs() & ~(Input::HL_MODIFIER_CAPS | Input::HL_MODIFIER_MOD2);
-            if (!g_swipe.isOpen(now()) || mods != Input::HL_MODIFIER_META || !g_area.containsPoint(g_pInputManager->getMouseCoordsInternal()))
+            if (TouchInput::sessionLocked() || !g_swipe.isOpen(now()) || mods != Input::HL_MODIFIER_META || !g_area.containsPoint(g_pInputManager->getMouseCoordsInternal()))
                 return;
             g_heldButtons |= bit;
         }
