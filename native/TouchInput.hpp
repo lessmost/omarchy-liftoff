@@ -3,9 +3,12 @@
 // Touch screen gestures: Hyprland's touch events in, CTouch's decisions out.
 // Included once, from main.cpp, which hands over what the overview needs.
 //
-//   hl.plugin.liftoff.touch_bind(name, action)  action: "liftoff:overview", a Lua
-//                                               dispatcher expression, or "" to unbind
-//   hl.plugin.liftoff.touch_config({ multi_travel = 60, multi_window = 150 })
+//   hl.plugin.liftoff.touch_bind(name, action)  name: "3:down".."4:right" or "edge:<side>.<part>"
+//                                               action: "liftoff:overview", a Lua dispatcher
+//                                               expression, or "" to unbind
+//   hl.plugin.liftoff.touch_config({ multi_travel = 60, multi_window = 150,
+//                                    edge_strip = 28, edge_travel = 45,
+//                                    haptics = true, haptic_ms = 16, haptic_mag = 0x5000 })
 //   hl.plugin.liftoff.touch_enable(bool)
 
 #include <array>
@@ -21,6 +24,7 @@ extern "C" {
 #include <hyprland/src/config/ConfigManager.hpp>
 #include <hyprland/src/config/lua/ConfigManager.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
+#include <hyprland/src/desktop/view/LayerSurface.hpp>
 #include <hyprland/src/devices/ITouch.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/managers/SeatManager.hpp>
@@ -29,6 +33,7 @@ extern "C" {
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 
+#include "Haptics.hpp"
 #include "Touch.hpp"
 
 // Everything here has internal linkage: a static inside an inline function would
@@ -36,17 +41,23 @@ extern "C" {
 // old plugin's state (and crash Hyprland).
 namespace TouchInput { namespace {
 
-    inline constexpr const char*                 OVERVIEW = "liftoff:overview";
+    inline constexpr const char* OVERVIEW = "liftoff:overview";
 
     struct SState {
-        CTouch                                 touch;
-        std::array<std::string, 7>            actions; // by eGesture
-        bool                                   enabled = true;
-        bool                                   debug   = false; // log to /tmp/liftoff-touch.log
-        CAppTouches                            app;
-        std::function<bool()>                  overviewOpen;
-        std::function<void(std::string&&)>     send;
-        CHyprSignalListener                    down, motion, up, cancel;
+        CTouch                                                      touch;
+        STouchConfig                                                cfg;
+        CHaptics                                                    haptics;
+        bool                                                        hapticsEnabled = true;
+        uint16_t                                                    hapticMs       = 16;
+        uint16_t                                                    hapticMag      = 0x5000;
+        std::array<std::string, 7>                                  actions;     // by eGesture
+        std::array<std::string, static_cast<size_t>(eEdgeZone::COUNT)> edgeActions; // by eEdgeZone
+        bool                                                        enabled = true;
+        bool                                                        debug   = false; // log to /tmp/liftoff-touch.log
+        CAppTouches                                                 app;
+        std::function<bool()>                                       overviewOpen;
+        std::function<void(std::string&&)>                          send;
+        CHyprSignalListener                                         down, motion, up, cancel;
     };
 
     inline SState& state() {
@@ -72,6 +83,27 @@ namespace TouchInput { namespace {
         auto& s = state();
         if (const auto d = s.touch.setLocked(sessionLocked()); d.overviewMessage && s.send)
             s.send(std::string{*d.overviewMessage});
+    }
+
+    // True if monitor-local logical (lx, ly) lands inside a mapped wvkbd layer surface,
+    // so typing or swiping keys near an edge never triggers an edge gesture.
+    inline bool inWvkbdLayer(double lx, double ly) {
+        const auto monitor = Desktop::focusState() ? Desktop::focusState()->monitor() : nullptr;
+        if (!monitor)
+            return false;
+        const auto     mbox = monitor->logicalBox();
+        const Vector2D globalPos{mbox.x + lx, mbox.y + ly};
+        for (const auto& layer : monitor->m_layerSurfaceLayers) {
+            for (const auto& ls : layer) {
+                if (!Desktop::View::validMapped(ls))
+                    continue;
+                if (ls->m_namespace != "wvkbd")
+                    continue;
+                if (ls->m_geometry.containsPoint(globalPos))
+                    return true;
+            }
+        }
+        return false;
     }
 
     // Run a Lua dispatcher expression as the user's config would, once this event is done.
@@ -124,11 +156,15 @@ namespace TouchInput { namespace {
         auto& s = state();
         if (d.overviewMessage)
             s.send(std::string{*d.overviewMessage});
+        if (d.haptic)
+            s.haptics.play(*d.haptic);
         if (s.debug)
-            log("touch %d%s kind=%d fired=%d%s%s", id, isDown ? " down" : isUp ? " up" : "", (int)d.kind, d.fired ? (int)*d.fired : -1,
-                d.overviewMessage ? " " : "", d.overviewMessage ? d.overviewMessage->c_str() : "");
+            log("touch %d%s kind=%d fired=%d edge=%d%s%s", id, isDown ? " down" : isUp ? " up" : "", (int)d.kind, d.fired ? (int)*d.fired : -1,
+                d.edgeFired ? (int)*d.edgeFired : -1, d.overviewMessage ? " " : "", d.overviewMessage ? d.overviewMessage->c_str() : "");
         if (d.fired)
             run(s.actions[static_cast<size_t>(*d.fired)]);
+        if (d.edgeFired)
+            run(s.edgeActions[static_cast<size_t>(*d.edgeFired)]);
 
         const bool drop = s.app.drop(d.kind, id, isDown, isUp);
         if (s.app.cancelNeeded() && g_pSeatManager)
@@ -139,27 +175,49 @@ namespace TouchInput { namespace {
     inline int luaBind(lua_State* L) {
         const std::string name   = luaL_checkstring(L, 1);
         const std::string action = luaL_optstring(L, 2, "");
-        const auto        g      = gestureFromName(name);
-        if (!g)
-            return luaL_error(L, "liftoff.touch_bind: unknown gesture '%s'", name.c_str());
-        state().actions[static_cast<size_t>(*g)] = action;
-        lua_pushboolean(L, true);
-        return 1;
+        auto&             s      = state();
+        if (const auto g = gestureFromName(name)) {
+            s.actions[static_cast<size_t>(*g)] = action;
+            lua_pushboolean(L, true);
+            return 1;
+        }
+        if (const auto ez = edgeZoneFromName(name)) {
+            s.edgeActions[static_cast<size_t>(*ez)] = action;
+            s.touch.setEdgeZoneEnabled(*ez, !action.empty());
+            lua_pushboolean(L, true);
+            return 1;
+        }
+        return luaL_error(L, "liftoff.touch_bind: unknown gesture '%s'", name.c_str());
     }
 
     inline int luaConfig(lua_State* L) {
         luaL_checktype(L, 1, LUA_TTABLE);
-        STouchConfig c;
-        auto         num = [&](const char* key, auto& into) {
+        auto& s   = state();
+        auto  num = [&](const char* key, auto& into, double lo, double hi) {
             lua_getfield(L, 1, key);
-            if (lua_isnumber(L, -1) && lua_tonumber(L, -1) > 0)
-                into = static_cast<std::remove_reference_t<decltype(into)>>(lua_tonumber(L, -1));
+            if (lua_isnumber(L, -1)) {
+                const double v = lua_tonumber(L, -1);
+                if (std::isfinite(v) && v >= lo)
+                    into = static_cast<std::remove_reference_t<decltype(into)>>(std::clamp(v, lo, hi));
+            }
             lua_pop(L, 1);
         };
-        num("multi_travel", c.multiTravelPx);
-        num("multi_window", c.multiWindowMs);
-        state().touch.setConfig(c);
-        return 0;
+        num("multi_travel", s.cfg.multiTravelPx, 10.0, 400.0);
+        num("multi_window", s.cfg.multiWindowMs, 20.0, 1000.0);
+        num("edge_strip", s.cfg.edgeStripPx, 4.0, 200.0);
+        num("edge_travel", s.cfg.edgeTravelPx, 10.0, 400.0);
+        s.touch.setConfig(s.cfg);
+
+        lua_getfield(L, 1, "haptics");
+        if (lua_isboolean(L, -1))
+            s.hapticsEnabled = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
+        num("haptic_ms", s.hapticMs, 1.0, 200.0);
+        num("haptic_mag", s.hapticMag, 1.0, 65535.0);
+        s.haptics.configure(s.hapticsEnabled, s.hapticMs, s.hapticMag);
+
+        lua_pushboolean(L, true);
+        return 1;
     }
 
     // hl.plugin.liftoff.touch_debug(bool): log decisions and actions to /tmp/liftoff-touch.log
@@ -180,8 +238,10 @@ namespace TouchInput { namespace {
         auto& s        = state();
         s.overviewOpen = std::move(overviewOpen);
         s.send         = std::move(send);
+        s.touch.setConfig(s.cfg);
         s.touch.cancel();
         s.app.reset();
+        s.haptics.init();
 
         if (!HyprlandAPI::addLuaFunction(handle, "liftoff", "touch_bind", luaBind) || !HyprlandAPI::addLuaFunction(handle, "liftoff", "touch_config", luaConfig) ||
             !HyprlandAPI::addLuaFunction(handle, "liftoff", "touch_enable", luaEnable) ||
@@ -200,7 +260,10 @@ namespace TouchInput { namespace {
                 syncLock();
                 refresh();
                 const auto [x, y] = logical(e.pos);
-                info.cancelled    = act(s.touch.down(e.touchID, x, y, e.timeMs), e.touchID, true, false);
+                const bool onOsk  = inWvkbdLayer(x, y);
+                if (s.debug && onOsk)
+                    log("touch %d down (%.1f, %.1f) inside wvkbd layer", e.touchID, x, y);
+                info.cancelled = act(s.touch.down(e.touchID, x, y, e.timeMs, onOsk), e.touchID, true, false);
             } catch (...) {}
         });
         s.motion = t.motion.listen([](const ITouch::SMotionEvent& e, Event::SCallbackInfo& info) {
@@ -244,7 +307,11 @@ namespace TouchInput { namespace {
         s.motion.reset();
         s.up.reset();
         s.cancel.reset();
+        s.haptics.shutdown();
+        s.touch.cancel();
+        s.app.reset();
         s.overviewOpen = nullptr;
         s.send         = nullptr;
     }
-} }
+
+}} // namespace TouchInput

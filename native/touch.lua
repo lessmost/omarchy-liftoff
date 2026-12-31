@@ -1,12 +1,21 @@
 -- Touch screen gestures, read by liftoff.lua when the plugin is loaded at a
 -- config reload, and by load.sh right after it loads the plugin at login (the
 -- config is read before that, when the plugin's functions are not there yet).
--- Three or four fingers anywhere. Three up is the overview, following the
--- fingers; while it is open no gesture acts. Your own bindings go in
--- ~/.config/hypr/liftoff-touch.lua, read after these, and survive setup.sh on.
+-- Three or four fingers anywhere, plus opt-in single-finger inward edge swipes.
+-- Three up opens the overview following the fingers; while open, three down
+-- pulls it smoothly closed. Four down arms with a haptic tick and commits on
+-- release (pull back to cancel). Your own bindings (including edge zones such
+-- as edge:right.middle) go in ~/.config/hypr/liftoff-touch.lua, read after
+-- these, and survive setup.sh on.
 if hl.plugin.liftoff.touch_bind then
   local t = hl.plugin.liftoff
-  t.touch_config({ multi_travel = 60, multi_window = 150 })
+  t.touch_config({
+    multi_travel = 60,
+    multi_window = 150,
+    edge_strip = 28,
+    edge_travel = 45,
+    haptics = true,
+  })
   t.touch_bind("3:down", 'hl.dsp.exec_cmd("omarchy-menu toggle root")')
   t.touch_bind("3:left", 'hl.dsp.focus({ workspace = "e-1" })')
   t.touch_bind("3:right", 'hl.dsp.focus({ workspace = "e+1" })')

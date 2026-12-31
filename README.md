@@ -43,20 +43,22 @@ Gestures are three or four fingers anywhere on the screen. One and two fingers a
 
 | Gesture | Does |
 |---|---|
-| Three fingers up | Open the overview, following the fingers; a tap in it closes it |
-| Three fingers down | The Omarchy menu |
+| Three fingers up | Open the overview, following the fingers; a tap or three fingers down closes it |
+| Three fingers down | The Omarchy menu (or pulls the overview closed while open) |
 | Three fingers left / right | Previous / next workspace |
-| Four fingers down | Close the focused window |
+| Four fingers down | Close the focused window (arms with a haptic tick; pull back before lifting to cancel) |
 | Four fingers left / right | Previous / next window |
 | Four fingers up | Start or stop dictation with Superwhisper |
+| Opt-in edge zone inward (e.g. `edge:right.middle`) | Unbound by default; bind in `~/.config/hypr/liftoff-touch.lua` (e.g. toggle OSK) |
 
-While the overview is open, no gesture acts, and while the session is locked (ext-session-lock) none of liftoff acts at all: touches, trackpad swipes, and the overview's key and button handling all go to the lock screen, and a swipe under way when the lock comes up ends cancelled. Once a third finger lands within 150 ms of the first, the touch is a gesture, and the app's touches are cancelled when it fires.
+While the overview is open, three fingers down pulls it smoothly closed and other gestures stay quiet; while the session is locked (ext-session-lock) none of liftoff acts at all: touches, trackpad swipes, and the overview's key and button handling all go to the lock screen, and a swipe under way when the lock comes up ends cancelled. A stationary thumb resting on a screen edge is excluded from multi-finger counting, unbound edge zones pass straight to apps, and edge gestures ignore touches landing inside `wvkbd`. Once a third finger lands within 150 ms of the first, the touch is a gesture, and the app's touches are cancelled when it fires. On devices with `aw86927-haptics`, gesture triggers play subtle EV_FF haptic feedback (tick on trigger/arm, double-tick on window close).
 
 The defaults are in `native/touch.lua`. Put your own in `~/.config/hypr/liftoff-touch.lua`: it is read after the defaults, at login and at every reload, and `setup.sh on` leaves it alone.
 
 ```lua
 hl.plugin.liftoff.touch_bind("4:down", "hl.dsp.window.close()")   -- a Lua dispatcher, or "" to unbind
-hl.plugin.liftoff.touch_config({ multi_travel = 60, multi_window = 150 }) -- px to travel, ms for all fingers to land
+hl.plugin.liftoff.touch_bind("edge:right.middle", "")             -- unbind an edge zone
+hl.plugin.liftoff.touch_config({ multi_travel = 60, multi_window = 150, edge_strip = 28, edge_travel = 45, haptics = true })
 hl.plugin.liftoff.touch_enable(false)                              -- every touch goes to the apps
 hl.plugin.liftoff.touch_debug(true)                                -- log to /tmp/liftoff-touch.log
 ```
